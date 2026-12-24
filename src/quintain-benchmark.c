@@ -47,6 +47,7 @@ struct sample_statistics {
     double q3;
     double max;
     double mean;
+    double ops_per_sec;
 };
 
 static int  parse_args(int                  argc,
@@ -155,25 +156,28 @@ int main(int argc, char** argv)
 
     ret = flock_client_init(mid, ABT_POOL_NULL, &fcl);
     if (ret != FLOCK_SUCCESS) {
-        fprintf(stderr, "Error: flock_client_init() failure.\n");
+        fprintf(stderr, "Error: flock_client_init() failure, ret: %d.\n", ret);
         goto err_flock_cleanup;
     }
 
     ret = flock_group_handle_create(fcl, svr_addr, provider_id, true, &fh);
     if (ret != FLOCK_SUCCESS) {
-        fprintf(stderr, "Error: flock_group_handle_create() failure.\n");
+        fprintf(stderr,
+                "Error: flock_group_handle_create() failure, ret: %d.\n", ret);
         goto err_flock_cleanup;
     }
 
     ret = flock_group_update_view(fh, NULL);
     if (ret != FLOCK_SUCCESS) {
-        fprintf(stderr, "Error: flock_group_update_view() failure.\n");
+        fprintf(stderr, "Error: flock_group_update_view() failure, ret: %d.\n",
+                ret);
         goto err_flock_cleanup;
     }
 
     ret = flock_group_get_view(fh, &group_view);
     if (ret != FLOCK_SUCCESS) {
-        fprintf(stderr, "Error: flock_group_get_view() failure.\n");
+        fprintf(stderr, "Error: flock_group_get_view() failure, ret: %d.\n",
+                ret);
         goto err_flock_cleanup;
     }
 
@@ -191,8 +195,8 @@ int main(int argc, char** argv)
     }
 
     /* each benchmark process selects exactly one server to contact */
-    svr_addr_str = group_view.members.data[nranks % nproviders].address;
-    provider_id  = group_view.members.data[nranks % nproviders].provider_id;
+    svr_addr_str = group_view.members.data[my_rank % nproviders].address;
+    provider_id  = group_view.members.data[my_rank % nproviders].provider_id;
 
     /* resolve address to target server */
     margo_addr_free(mid, svr_addr);
@@ -426,6 +430,8 @@ int main(int argc, char** argv)
      * occurred (if requested), we can locally sort and generate some
      * statistics
      */
+    /* calculate ops/s before we possibly truncate sample_index */
+    stats.ops_per_sec = (double)sample_index / (double)duration_seconds;
     if (sample_index > MAX_SAMPLES) sample_index = MAX_SAMPLES;
     qsort(samples, sample_index, sizeof(double), sample_compare);
     /* there should be a lot of samples; we aren't going to bother
@@ -439,12 +445,16 @@ int main(int argc, char** argv)
     stats.max    = samples[sample_index - 1];
     for (i = 0; i < sample_index; i++) stats.mean += samples[i];
     stats.mean /= (double)sample_index;
-    gzprintf(
-        f,
-        "# sample_stats\t<rank>\t<min>\t<q1>\t<median>\t<q3>\t<max>\t<mean>\n");
-    gzprintf(f, "sample_stats\t%d\t%.9f\t%.9f\t%.9f\t%.9f\t%.9f\t%.9f\n",
+    gzprintf(f, "# client_mapping\t<rank>\t<svr_idx>\t<svr_addr_string>\n");
+    gzprintf(f, "client_mapping\t%d\t%d\t%s\n", my_rank, my_rank % nproviders,
+             svr_addr_str);
+    gzprintf(f,
+             "# "
+             "sample_stats\t<rank>\t<min>\t<q1>\t<median>\t<q3>\t<max>\t<mean>"
+             "\t<ops/s>\n");
+    gzprintf(f, "sample_stats\t%d\t%.9f\t%.9f\t%.9f\t%.9f\t%.9f\t%.9f\t%.3f\n",
              my_rank, stats.min, stats.q1, stats.median, stats.q3, stats.max,
-             stats.mean);
+             stats.mean, stats.ops_per_sec);
     if (my_rank == 0) {
         gzprintf(
             f, "# server_stats\t<server_rank>\t<utime>\t<stime>\t<alltime>\n");
