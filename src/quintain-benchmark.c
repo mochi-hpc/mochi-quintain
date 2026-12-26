@@ -82,7 +82,7 @@ int main(int argc, char** argv)
         bulk_size;
     hg_bulk_op_t             bulk_op;
     double                   this_ts, prev_ts, start_ts;
-    double*                  samples;
+    double*                  samples      = NULL;
     int                      sample_index = 0;
     gzFile                   f            = NULL;
     char                     rank_file[300];
@@ -242,10 +242,12 @@ int main(int argc, char** argv)
     bulk_size
         = json_object_get_int(json_object_object_get(json_cfg, "bulk_size"));
     if (strcmp("pull", json_object_get_string(
-                           json_object_object_get(json_cfg, "bulk_direction"))))
+                           json_object_object_get(json_cfg, "bulk_direction")))
+        == 0)
         bulk_op = HG_BULK_PULL;
     else if (strcmp("push", json_object_get_string(json_object_object_get(
-                                json_cfg, "bulk_direction"))))
+                                json_cfg, "bulk_direction")))
+             == 0)
         bulk_op = HG_BULK_PUSH;
     else {
         fprintf(stderr,
@@ -253,6 +255,7 @@ int main(int argc, char** argv)
                 "pull).\n",
                 json_object_get_string(
                     json_object_object_get(json_cfg, "bulk_direction")));
+        ret = -1;
         goto err_qtn_cleanup;
     }
 
