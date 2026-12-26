@@ -140,6 +140,7 @@ int quintain_work(quintain_provider_handle_t provider,
     else
         in.req_buffer = NULL;
     in.bulk_size = bulk_size;
+    in.flags     = flags;
     if (bulk_size) {
         hret = margo_bulk_create(provider->client->mid, 1,
                                  (void**)(&bulk_buffer), &bulk_size, bulk_flags,
