@@ -2,9 +2,16 @@ TESTS_ENVIRONMENT += \
  TIMEOUT="$(TIMEOUT)" \
  MKTEMP="$(MKTEMP)"
 
-check_PROGRAMS +=
+check_PROGRAMS += \
+ tests/work-flags
+
+tests_work_flags_LDADD = \
+ src/libquintain-server.la\
+ src/libquintain-client.la\
+ -lbedrock-client
 
 TESTS += \
+ tests/work-flags\
  tests/basic.sh\
  tests/multi.sh\
  tests/bulk-direction.sh
