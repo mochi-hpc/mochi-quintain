@@ -1,0 +1,62 @@
+name: Unit tests
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+    - main
+  pull_request:
+    branches:
+    - main
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup spack
+      uses: spack/setup-spack@v3
+      with:
+        spack_ref: develop
+
+    - name: Set install root for Spack
+      run: |
+        spack -e tests config add config:install_tree:root:/opt/spack
+        spack -e tests config add view:/opt/view
+
+    - name: Add mochi-spack-packages
+      run: |
+        git clone https://github.com/mochi-hpc/mochi-spack-packages
+        spack -e tests repo add mochi-spack-packages/spack_repo/mochi
+
+    - name: Install spack environment
+      run: |
+        spack -e tests install
+
+    - name: Show spack-installed packages for debugging
+      run: |
+        spack -e tests find -dlv
+
+    # The tests run bedrock and the benchmark as separate processes, which
+    # transfer bulk data over na+sm. That needs cross-memory attach, which
+    # the runner's default Yama setting does not allow.
+    - name: Allow cross-memory attach
+      run: |
+        sudo sysctl kernel.yama.ptrace_scope=0
+
+    - name: Build code and run tests
+      run: |
+        eval `spack env activate --sh tests`
+        ./prepare.sh
+        mkdir build
+        cd build
+        ../configure --prefix="$PWD/install" --enable-mpi CC=mpicc
+        make
+        make check
+
+    - name: Show test logs
+      if: failure()
+      run: |
+        cat build/test-suite.log build/tests/*.log
